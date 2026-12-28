@@ -16,26 +16,31 @@ Run the type check, unit tests and browser tests before every push. They don't d
 
 ## Build order
 
-1. App shell, theme, reading progress, 8 decks, Focus Feed, Discover (**done**)
-2. Stashes, notes, recall quizzes, JSON backup
-3. Offline support and installation, tested on the real iPhone
-4. AI: topic generation, Go Deeper, audio
-5. PDF upload and distillation
+1. App shell, theme, reading progress, 8 decks, Focus Feed, Discover (built)
+2. Stashes, notes, recall quizzes, JSON backup (built)
+3. Offline support and installation (built, **not yet tried on the real iPhone**)
+4. AI: topic generation, Go Deeper, audio (built, **not yet tried with a real Gemini key**)
+5. PDF upload and distillation (built, **not yet tried with a real Gemini key**)
 
 Don't show a control before it works. No dead buttons, no "coming soon".
 
 ## Layout
 
-- `shared/types.ts`: the data model, shared with the server from step 4
+- `shared/`: the data model, validation and limits used by both the app and the server
+- `server/`: the Express API. `app.ts` has the routes and access lock, `gemini.ts` is the only file that talks to Gemini
+- `api/index.ts`: hands the same Express app to Vercel. In development, a small plugin in `vite.config.ts` serves it
 - `src/data/`: one file per deck, registered in `index.ts`
-- `src/lib/`: logic without React (progress, feed order, theme, routing), with tests alongside
+- `src/lib/`: logic without React components (progress, library, backup, feed, PDF, audio, routing), with tests alongside
 - `src/components/`: the screens
 - `e2e/`: Playwright tests
 
 ## Decisions
 
 - **Routing** is by URL hash (`src/lib/route.ts`), so the iPhone back gesture works with no router dependency.
-- **Storage:** progress and theme are tiny and live in `localStorage` under versioned keys. Saved cards and generated decks (step 2 onward) go in IndexedDB, because `localStorage` is too small for them.
+- **Storage:** progress and theme are tiny and live in `localStorage` under versioned keys. Stashes, notes and generated decks live in IndexedDB, because `localStorage` is too small for them. Change them only through `changeLibrary`, which is safe with two tabs open and warns if saving fails.
+- **Saved cards** are full copies, so they outlive their deck. A card is saved while it is in a stash or has a note.
+- **Importing a backup** only ever adds. A damaged file is refused whole.
+- **Audio** tries Gemini first and falls back to the phone's own voice.
 - **Dates** are local calendar days (`YYYY-MM-DD`), never UTC. Nepal is UTC+5:45, so UTC days would break streaks in the early morning.
 - **Covers** are SVG drawn in code: free, sharp and offline.
 - **Card length:** every card must fit a 440 × 956 screen without scrolling. A browser test enforces this.
@@ -47,14 +52,20 @@ Don't show a control before it works. No dead buttons, no "coming soon".
 - Tap targets are at least 44 × 44 px. Text contrast is at least 4.5:1 in both themes.
 - Respect safe areas, `prefers-reduced-motion` and keyboard focus.
 
-## Rules for the AI steps
+## Rules for the API
 
 - `GEMINI_API_KEY` stays in server environment variables. Never put it in client code, a `VITE_` variable or a commit.
-- **This repo is public** and the app will have a public URL, so every `/api/*` route needs the access lock before the first deploy.
-- Vercel rejects request bodies over 4.5 MB. Keep scanned-page batches under 3 MB.
-- Models: `gemini-helium` for text and `gemini-3.8-flash-lite-tts` for speech. Both are listed as current in the `gemini-api-dev` skill (checked December 2026). Confirm the free-tier limits before relying on them.
-- Upgrade `@google/genai` to 3.8 or later first. Speech needs `apiVersion: "v1beta"`. Interactions are stored by Google by default, so pass `store: false`.
+- **This repo is public** and the app will have a public URL, so every `/api/*` route stays behind the access lock. In production the API refuses to run without an `ACCESS_CODE` of 16 characters or more.
+- Vercel rejects request bodies over 4.5 MB. Scanned pages go six at a time and under 3 MB. Responses have the same cap, which is why speech text is limited (`shared/limits.ts`).
+- Models: `gemini-helium` for text and `gemini-3.8-flash-lite-tts` for speech. Both are listed as current in the `gemini-api-dev` skill (checked December 2026). Both have a free tier, but Google only shows your exact daily limits inside AI Studio.
+- Speech needs `apiVersion: "v1beta"`. Google stores interactions by default, so always pass `store: false`.
+- Set retries and timeouts per request. This API ignores the client's `retryOptions` and would retry past Vercel's 60 second limit.
+- Files under `api/`, `server/` and `shared/` import each other with a `.js` ending. Vercel runs them as native ES modules, which need it.
 - Treat model output as untrusted: validate it against the card schema before saving it.
+
+## Deploying to Vercel
+
+Import the GitHub repo in Vercel, then set `GEMINI_API_KEY` and `ACCESS_CODE` in the project's environment variables (see `.env.example`). `vercel.json` covers the rest. The app asks for the access code the first time AI is used.
 
 ## Skills
 
@@ -66,8 +77,8 @@ Installed in `.claude/skills/` and pinned in `skills-lock.json`. Read the matchi
 | React | `vercel-react-best-practices` |
 | Accessibility | `accessibility` |
 | Unit tests | `vitest` |
-| Gemini calls (steps 4 and 5) | `gemini-api-dev` |
-| Express API (steps 4 and 5) | `nodejs-backend-patterns` |
+| Gemini calls | `gemini-api-dev` |
+| Express API | `nodejs-backend-patterns` |
 
 ## Commits
 
