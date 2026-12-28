@@ -67,9 +67,22 @@ function parseInfo(raw: Raw): DeckInfo {
   };
 }
 
+const MIN_CARDS = 3;
+
+/** An AI answer. Damaged cards are left out, as long as enough good ones remain to make a deck. */
 export function parseDraft(value: unknown): DeckDraft {
   const raw = object(value, 'deck');
-  return {...parseInfo(raw), cards: list(raw, 'cards', 1, 10, parseContent)};
+  const errors: unknown[] = [];
+  const cards = list(raw, 'cards', 1, 10, (item) => {
+    try {
+      return parseContent(item);
+    } catch (error) {
+      errors.push(error);
+      return null;
+    }
+  }).filter((card) => card !== null);
+  if (errors.length && cards.length < MIN_CARDS) throw errors[0];
+  return {...parseInfo(raw), cards};
 }
 
 function parseCard(value: unknown): IdeaCard {

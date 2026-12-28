@@ -78,12 +78,25 @@ test('importing adds to what is here and loses nothing', () => {
   expect(habit).toMatchObject({totalCardsRead: 50, currentStreak: 3, longestStreak: 8, quizPassedIds: ['x', 'y']});
 });
 
+test('importing an older backup keeps today and the streak', () => {
+  const mine = {...EMPTY_HABIT, lastActiveDate: '2026-12-28', readCardIdsToday: ['a', 'b'], currentStreak: 3, longestStreak: 3, totalCardsRead: 20};
+  const old = {...EMPTY_HABIT, lastActiveDate: '2026-12-20', readCardIdsToday: ['c'], currentStreak: 12, longestStreak: 12, totalCardsRead: 300};
+  const kept = {lastActiveDate: '2026-12-28', readCardIdsToday: ['a', 'b'], currentStreak: 3, longestStreak: 12, totalCardsRead: 300};
+  expect(mergeHabit(mine, old)).toMatchObject(kept);
+  expect(mergeHabit(old, mine)).toMatchObject(kept);
+  expect(mergeHabit(mine, {...old, lastActiveDate: '2026-12-28'})).toMatchObject({readCardIdsToday: ['a', 'b', 'c'], currentStreak: 12});
+});
+
 test('AI decks are checked before use', () => {
   const draft = {...DECKS[0], extra: 'dropped'};
   expect(parseDraft(draft)).not.toHaveProperty('extra');
   expect(parseDraft(draft).cards).toHaveLength(5);
   expect(() => parseDraft({...draft, category: 'Astrology'})).toThrow('category');
   expect(() => parseDraft({...draft, cards: []})).toThrow('cards');
+  const long = {...a, summary: 'x'.repeat(701)};
+  const {cards} = draft;
+  expect(parseDraft({...draft, cards: [long, ...cards.slice(0, 3)]}).cards.map((c) => c.title)).toEqual(cards.slice(0, 3).map((c) => c.title));
+  expect(() => parseDraft({...draft, cards: [long, ...cards.slice(0, 2)]})).toThrow('summary is too long');
   const quiz = {...a.recallQuiz, correctIndex: 7};
   expect(() => parseDraft({...draft, cards: [{...a, recallQuiz: quiz}]})).toThrow('correctIndex');
 });
