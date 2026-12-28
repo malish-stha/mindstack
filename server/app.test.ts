@@ -96,6 +96,21 @@ test('audio comes back as a WAV file', async () => {
   expect(await res.text()).toBe('RIFF');
 });
 
+test('a refused Gemini request points at the key, not at the reader', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  // The SDK's errors have a `body`, just like the ones from express.json.
+  model.answer.mockRejectedValueOnce(Object.assign(new Error('API key not valid'), {status: 400, body: {}}));
+  const res = await call('/api/cards/deeper', {card: 'c', question: 'q', history: []});
+  expect(res.status).toBe(502);
+  expect(await res.json()).toEqual({error: expect.stringContaining('GEMINI_API_KEY')});
+  expect(log).toHaveBeenCalled();
+  close();
+  model.answer.mockRejectedValueOnce(Object.assign(new Error('too large'), {status: 413, body: {}}));
+  expect((await call('/api/cards/deeper', {card: 'c', question: 'q', history: []})).status).toBe(502);
+  close();
+  expect(await (await call('/api/cards/deeper', '{oops')).json()).toEqual({error: 'The request was not valid JSON.'});
+});
+
 test('a used-up quota and a missing key are explained', async () => {
   model.answer.mockRejectedValueOnce(Object.assign(new Error('quota'), {status: 429}));
   const res = await call('/api/cards/deeper', {card: 'c', question: 'q', history: []});

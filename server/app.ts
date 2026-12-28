@@ -109,13 +109,17 @@ export function createApp(getModel: () => Model = defaultModel) {
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'No such address.')));
 
-  app.use((error: Error & {status?: number}, _req: Request, res: Response, next: NextFunction) => {
+  app.use((error: Error & {status?: number; type?: string}, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(error);
     if (error instanceof HttpError) return res.status(error.status).json({error: error.message});
-    if (error.status === 400 && 'body' in error) return res.status(400).json({error: 'The request was not valid JSON.'});
-    if (error.status === 413) return res.status(413).json({error: 'That is too much to send at once. Choose fewer pages.'});
+    // These two types come from express.json. Gemini's own errors can carry the same status codes.
+    if (error.type === 'entity.parse.failed') return res.status(400).json({error: 'The request was not valid JSON.'});
+    if (error.type === 'entity.too.large') return res.status(413).json({error: 'That is too much to send at once. Choose fewer pages.'});
     if (error.status === 429) return res.status(429).json({error: 'The free Gemini limit is used up for now. Try again later.'});
     console.error('AI request failed:', error.name, error.status ?? '', error.message);
+    if ([400, 401, 403].includes(error.status ?? 0)) {
+      return res.status(502).json({error: 'Gemini refused the request. Check GEMINI_API_KEY on the server.'});
+    }
     return res.status(502).json({error: 'Gemini did not give a usable answer. Try again.'});
   });
 
