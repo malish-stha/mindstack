@@ -18,14 +18,29 @@ function api(): Plugin {
   };
 }
 
+/** Copies the files the PDF reader loads by name while it works. See src/lib/pdf.ts. */
+function pdfFiles(): Plugin {
+  return {
+    name: 'mindstack-pdf-files',
+    apply: 'build',
+    writeBundle({dir}) {
+      for (const name of ['wasm', 'cmaps', 'standard_fonts']) {
+        fs.cpSync(path.join(import.meta.dirname, 'node_modules/pdfjs-dist', name), path.join(dir!, 'pdfjs', name), {recursive: true});
+      }
+    },
+  };
+}
+
 export default defineConfig(({mode}) => {
   // The API reads process.env, as it does on Vercel. Real environment variables win over .env files.
-  process.env = {...loadEnv(mode, import.meta.dirname, ['GEMINI_API_KEY', 'ACCESS_CODE']), ...process.env};
+  // Unit tests set their own values.
+  if (mode !== 'test') process.env = {...loadEnv(mode, import.meta.dirname, ['GEMINI_API_KEY', 'ACCESS_CODE']), ...process.env};
   return {
     plugins: [
       react(),
       tailwindcss(),
       api(),
+      pdfFiles(),
       VitePWA({
         registerType: 'autoUpdate',
         manifest: {
@@ -46,7 +61,7 @@ export default defineConfig(({mode}) => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           // The PDF reader is big and only useful online, so it isn't stored for offline use.
-          globIgnores: ['**/pdf*'],
+          globIgnores: ['**/pdf*', 'pdfjs/**'],
           navigateFallbackDenylist: [/^\/api\//],
         },
       }),
