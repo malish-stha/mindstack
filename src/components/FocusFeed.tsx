@@ -1,23 +1,35 @@
+import {Bookmark, Brain, LoaderCircle, MessageCircle, Square, Volume2, type LucideIcon} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import type {IdeaCard} from '../../shared/types';
-import {ALL_CARDS, DECK_BY_ID} from '../data';
-import {dailyFeed} from '../lib/feed';
+import {findDeck} from '../data';
+import {openFeed, type Feed} from '../lib/feed';
 import {dayKey} from '../lib/habit';
+import {findSaved} from '../lib/library';
+import {useLibrary} from '../lib/libraryStore';
+import {stopNarration, toggleNarration, useNarration} from '../lib/narrate';
+import type {Route} from '../lib/route';
 import {getHabit, markRead, useHabit} from '../lib/store';
 import {CoverThumb, DeckCover} from './DeckCover';
+import {DeeperSheet} from './DeeperSheet';
+import {QuizSheet} from './QuizSheet';
+import {StashSheet} from './StashSheet';
 
 const READ_AFTER_MS = 4000;
+const SHEETS = {stash: StashSheet, recall: QuizSheet, deeper: DeeperSheet};
 
-export function FocusFeed({deckId, start}: {deckId?: string; start: number}) {
-  const deck = deckId ? DECK_BY_ID.get(deckId) : undefined;
+export function FocusFeed({route}: {route: Extract<Route, {screen: 'focus' | 'review'}>}) {
+  const library = useLibrary()!;
   // Fixed on opening, so cards never move while you read.
-  const [cards] = useState(() => deck?.cards ?? dailyFeed(ALL_CARDS, dayKey(), getHabit().readCardIdsToday));
+  const [{kind, title, cards}] = useState(() => openFeed(route, library, dayKey(), getHabit().readCardIdsToday));
+  const [start] = useState(route.start);
   const [active, setActive] = useState(0);
+  const [sheet, setSheet] = useState<{name: keyof typeof SHEETS; card: IdeaCard} | null>(null);
   const feed = useRef<HTMLDivElement>(null);
+  const OpenedSheet = sheet ? SHEETS[sheet.name] : null;
 
   useEffect(() => {
     const root = feed.current!;
-    root.children[Math.min(start, cards.length - 1)].scrollIntoView();
+    root.children[Math.max(0, Math.min(start, cards.length - 1))].scrollIntoView();
     const observer = new IntersectionObserver(
       (entries) => {
         const seen = entries.find((entry) => entry.isIntersecting);
@@ -32,7 +44,7 @@ export function FocusFeed({deckId, start}: {deckId?: string; start: number}) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-      if (!step || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!step || sheet || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
       const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const next = Math.min(cards.length, Math.max(0, active + step)); // cards.length is the end panel
@@ -41,7 +53,9 @@ export function FocusFeed({deckId, start}: {deckId?: string; start: number}) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, cards]);
+  }, [active, cards, sheet]);
+
+  useEffect(() => stopNarration, [active]);
 
   useEffect(() => {
     const card = cards[active];
@@ -60,31 +74,48 @@ export function FocusFeed({deckId, start}: {deckId?: string; start: number}) {
   }, [active, cards]);
 
   return (
-    <div
-      ref={feed}
-      tabIndex={0}
-      role="region"
-      aria-label={deck ? `${deck.title}, ${cards.length} cards` : `Today's feed, ${cards.length} cards`}
-      className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain -outline-offset-2 [scrollbar-width:none]"
-    >
-      {cards.map((card, i) => (
-        <FeedCard key={card.id} card={card} position={`${i + 1}/${cards.length}`} />
-      ))}
-      <FeedEnd deckId={deck?.id} />
-    </div>
+    <>
+      <div
+        ref={feed}
+        tabIndex={0}
+        role="region"
+        aria-label={`${title}, ${cards.length === 1 ? '1 card' : `${cards.length} cards`}`}
+        className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain -outline-offset-2 [scrollbar-width:none]"
+      >
+        {cards.map((card, i) => (
+          <FeedCard key={card.id} card={card} position={`${i + 1}/${cards.length}`} open={(name) => setSheet({name, card})} />
+        ))}
+        <FeedEnd kind={kind} />
+      </div>
+      {sheet && OpenedSheet ? <OpenedSheet card={sheet.card} onClose={() => setSheet(null)} /> : null}
+    </>
   );
 }
 
-function FeedCard({card, position}: {card: IdeaCard; position: string}) {
-  const deck = DECK_BY_ID.get(card.deckId)!;
+function FeedCard({card, position, open}: {card: IdeaCard; position: string; open: (name: keyof typeof SHEETS) => void}) {
+  const deck = findDeck(useLibrary()!, card.deckId); // missing for a stashed card whose deck was deleted
+  const source = (
+    <>
+      <span className="lg:hidden">
+        <CoverThumb deckId={card.deckId} />
+      </span>
+      <span>
+        {deck ? <span className="block font-semibold">{deck.title}</span> : null}
+        <span className="text-muted">{card.sourceAttribution}</span>
+      </span>
+    </>
+  );
+  const sourceStyle = 'mt-3 flex min-h-11 items-center gap-3 text-[13px] leading-snug';
   return (
     <article
       aria-labelledby={card.id}
-      className="mx-auto flex min-h-full max-w-7xl snap-start snap-always items-center px-5 py-4 lg:gap-20 lg:px-10"
+      className="mx-auto flex min-h-full max-w-7xl snap-start snap-always items-center px-5 py-3 lg:gap-20 lg:px-10"
     >
-      <a href={`#/deck/${deck.id}`} tabIndex={-1} aria-hidden="true" className="press hidden w-72 shrink-0 lg:block">
-        <DeckCover deck={deck} />
-      </a>
+      {deck ? (
+        <a href={`#/deck/${deck.id}`} tabIndex={-1} aria-hidden="true" className="press hidden w-72 shrink-0 lg:block">
+          <DeckCover deck={deck} />
+        </a>
+      ) : null}
       <div className="mx-auto w-full max-w-2xl lg:mx-0">
         <p className="flex justify-between gap-4 text-[13px] text-muted">
           <span>
@@ -105,36 +136,69 @@ function FeedCard({card, position}: {card: IdeaCard; position: string}) {
           {card.category === 'Dark Psychology' ? 'How to defend yourself' : 'How to use it'}
         </h3>
         <p className="mt-0.5 text-[15px] leading-[1.55] text-muted">{card.counterOrApplication}</p>
-        <a href={`#/deck/${deck.id}`} className="press mt-3 flex min-h-11 items-center gap-3 text-[13px] leading-snug">
-          <span className="lg:hidden">
-            <CoverThumb deckId={deck.id} />
-          </span>
-          <span>
-            <span className="block font-semibold">{deck.title}</span>
-            <span className="text-muted">{card.sourceAttribution}</span>
-          </span>
-        </a>
+        {deck ? (
+          <a href={`#/deck/${deck.id}`} className={`press ${sourceStyle}`}>
+            {source}
+          </a>
+        ) : (
+          <p className={sourceStyle}>{source}</p>
+        )}
+        <CardActions card={card} open={open} />
       </div>
     </article>
   );
 }
 
-function FeedEnd({deckId}: {deckId?: string}) {
+function CardActions({card, open}: {card: IdeaCard; open: (name: keyof typeof SHEETS) => void}) {
+  const saved = findSaved(useLibrary()!, card.id) !== undefined;
+  const recalled = useHabit().quizPassedIds.includes(card.id);
+  const narration = useNarration();
+  const voice = narration?.cardId === card.id ? narration : null;
+  return (
+    <div className="mt-2 grid grid-cols-4 border-t border-line pt-1 lg:max-w-md">
+      <Action icon={Bookmark} label={saved ? 'Stashed' : 'Stash'} on={saved} onClick={() => open('stash')} />
+      <Action
+        icon={!voice ? Volume2 : voice.playing ? Square : LoaderCircle}
+        label={!voice ? 'Listen' : voice.playing ? 'Stop' : 'Loading'}
+        on={voice !== null}
+        onClick={() => toggleNarration(card)}
+      />
+      <Action icon={MessageCircle} label="Go deeper" onClick={() => open('deeper')} />
+      <Action icon={Brain} label={recalled ? 'Recalled' : 'Recall'} on={recalled} onClick={() => open('recall')} />
+    </div>
+  );
+}
+
+function Action({icon: Icon, label, on = false, onClick}: {icon: LucideIcon; label: string; on?: boolean; onClick: () => void}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`press flex min-h-12 flex-col items-center justify-center gap-0.5 text-xs ${on ? 'font-semibold text-accent' : 'text-muted'}`}
+    >
+      <Icon size={21} fill={on && Icon === Bookmark ? 'currentColor' : 'none'} aria-hidden="true" />
+      {label}
+    </button>
+  );
+}
+
+const ENDINGS: Record<Feed['kind'], {title: string; next: string; href: string; link: string}> = {
+  daily: {title: 'You have reached the end', next: 'A new order is waiting tomorrow.', href: '#/discover', link: 'Browse decks'},
+  deck: {title: 'That is the whole deck', next: 'Pick another deck, or stop here.', href: '#/discover', link: 'Browse decks'},
+  stash: {title: 'That is everything here', next: 'Come back to it in a few days.', href: '#/stashes', link: 'Back to stashes'},
+};
+
+function FeedEnd({kind}: {kind: Feed['kind']}) {
   const readToday = useHabit().readCardIdsToday.length;
+  const {title, next, href, link} = ENDINGS[kind];
   return (
     <section className="mx-auto flex min-h-full max-w-2xl snap-start snap-always flex-col justify-center px-5 py-4">
-      <h2 className="text-4xl leading-tight font-semibold tracking-tight">
-        {deckId ? 'That is the whole deck' : 'You have reached the end'}
-      </h2>
+      <h2 className="text-4xl leading-tight font-semibold tracking-tight">{title}</h2>
       <p className="mt-3 leading-[1.65] text-muted">
-        {readToday === 1 ? 'You read 1 card today.' : `You read ${readToday} cards today.`}{' '}
-        {deckId ? 'Pick another deck, or stop here.' : 'A new order is waiting tomorrow.'}
+        {readToday === 1 ? 'You read 1 card today.' : `You read ${readToday} cards today.`} {next}
       </p>
-      <a
-        href="#/discover"
-        className="press mt-6 inline-flex min-h-12 items-center self-start rounded-md bg-primary px-6 font-semibold text-on-primary"
-      >
-        Browse decks
+      <a href={href} className="btn mt-6 self-start">
+        {link}
       </a>
     </section>
   );
