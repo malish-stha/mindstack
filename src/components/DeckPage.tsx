@@ -1,11 +1,17 @@
 import {Check, ChevronLeft} from 'lucide-react';
 import type {Deck} from '../../shared/types';
+import {deleteDeck} from '../lib/library';
+import {changeLibrary} from '../lib/libraryStore';
 import {useHabit} from '../lib/store';
 import {DeckCover} from './DeckCover';
 
 export function DeckPage({deck}: {deck: Deck}) {
   const read = useHabit().readCardIdsToday;
   const minutes = Math.max(1, Math.round(deck.cards.reduce((sum, card) => sum + card.readTimeSec, 0) / 60));
+  const remove = async () => {
+    if (!confirm(`Delete "${deck.title}"? Cards you stashed from it stay in your stashes.`)) return;
+    if (await changeLibrary((lib) => deleteDeck(lib, deck.id))) location.hash = '#/discover';
+  };
   return (
     <div className="mx-auto max-w-5xl px-5 pt-1 pb-10 lg:px-10 lg:pt-6">
       <a href="#/discover" className="press -ml-1.5 inline-flex min-h-11 items-center gap-1 text-[15px] text-muted">
@@ -19,6 +25,7 @@ export function DeckPage({deck}: {deck: Deck}) {
             <p className="mt-2 text-[15px] leading-snug text-muted">{deck.authorOrDomain}</p>
             <p className="mt-1 text-[13px] text-muted">
               {deck.cards.length} cards, {minutes} min
+              {deck.pdfPageRange ? `, from pages ${deck.pdfPageRange}` : ''}
             </p>
           </div>
         </header>
@@ -26,7 +33,7 @@ export function DeckPage({deck}: {deck: Deck}) {
           <p className="font-serif text-xl leading-snug text-balance">{deck.subtitle}</p>
           <a
             href={`#/focus/${deck.id}`}
-            className="press mt-5 flex min-h-12 items-center justify-center rounded-md bg-primary px-6 font-semibold text-on-primary lg:inline-flex"
+            className="btn mt-5 w-full lg:w-auto"
           >
             Read this deck
           </a>
@@ -44,6 +51,11 @@ export function DeckPage({deck}: {deck: Deck}) {
               </li>
             ))}
           </ol>
+          {deck.origin === 'curated' ? null : (
+            <button type="button" onClick={remove} className="btn-text mt-4">
+              Delete this deck
+            </button>
+          )}
         </div>
       </div>
     </div>
