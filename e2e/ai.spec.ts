@@ -84,7 +84,7 @@ test('listen falls back to the device voice, and swiping stops it', async ({page
   await page.goto('/#/focus/power');
   await page.getByRole('button', {name: 'Listen'}).first().click();
   await expect(page.getByRole('button', {name: 'Stop'})).toBeVisible();
-  expect(await page.evaluate(() => (window as any).spoken[0])).toContain('Say less than you know');
+  expect(await page.evaluate(() => (window as any).spoken.at(-1))).toContain('Say less than you know');
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', {name: 'Stop'})).toHaveCount(0);
 });

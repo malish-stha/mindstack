@@ -6,12 +6,14 @@ import {openFeed, type Feed} from '../lib/feed';
 import {dayKey} from '../lib/habit';
 import {findSaved} from '../lib/library';
 import {useLibrary} from '../lib/libraryStore';
-import {stopNarration, toggleNarration, useNarration} from '../lib/narrate';
+import {speakOnDevice, retryNarration, stopNarration, toggleNarration, useNarration} from '../lib/narrate';
 import type {Route} from '../lib/route';
 import {getHabit, markRead, useHabit} from '../lib/store';
+import {AiError} from './AiError';
 import {CoverThumb, DeckCover} from './DeckCover';
 import {DeeperSheet} from './DeeperSheet';
 import {QuizSheet} from './QuizSheet';
+import {Sheet} from './Sheet';
 import {StashSheet} from './StashSheet';
 
 const READ_AFTER_MS = 4000;
@@ -35,7 +37,7 @@ export function FocusFeed({route}: {route: Extract<Route, {screen: 'focus' | 're
         const seen = entries.find((entry) => entry.isIntersecting);
         if (seen) setActive([...root.children].indexOf(seen.target));
       },
-      {root, threshold: 0.6},
+      {root, rootMargin: '-50% 0px'}, // the card at the middle of the screen, however tall it is
     );
     for (const child of root.children) observer.observe(child);
     return () => observer.disconnect();
@@ -44,7 +46,7 @@ export function FocusFeed({route}: {route: Extract<Route, {screen: 'focus' | 're
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-      if (!step || sheet || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!step || document.querySelector('dialog[open]') || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
       const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const next = Math.min(cards.length, Math.max(0, active + step)); // cards.length is the end panel
@@ -53,7 +55,7 @@ export function FocusFeed({route}: {route: Extract<Route, {screen: 'focus' | 're
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, cards, sheet]);
+  }, [active, cards]);
 
   useEffect(() => stopNarration, [active]);
 
@@ -88,6 +90,7 @@ export function FocusFeed({route}: {route: Extract<Route, {screen: 'focus' | 're
         <FeedEnd kind={kind} />
       </div>
       {sheet && OpenedSheet ? <OpenedSheet card={sheet.card} onClose={() => setSheet(null)} /> : null}
+      <VoiceSheet />
     </>
   );
 }
@@ -153,19 +156,33 @@ function CardActions({card, open}: {card: IdeaCard; open: (name: keyof typeof SH
   const saved = findSaved(useLibrary()!, card.id) !== undefined;
   const recalled = useHabit().quizPassedIds.includes(card.id);
   const narration = useNarration();
-  const voice = narration?.cardId === card.id ? narration : null;
+  const voice = narration?.card === card && narration.state !== 'locked' ? narration.state : null;
   return (
     <div className="mt-2 grid grid-cols-4 border-t border-line pt-1 lg:max-w-md">
       <Action icon={Bookmark} label={saved ? 'Stashed' : 'Stash'} on={saved} onClick={() => open('stash')} />
       <Action
-        icon={!voice ? Volume2 : voice.playing ? Square : LoaderCircle}
-        label={!voice ? 'Listen' : voice.playing ? 'Stop' : 'Loading'}
+        icon={!voice ? Volume2 : voice === 'playing' ? Square : LoaderCircle}
+        label={!voice ? 'Listen' : voice === 'playing' ? 'Stop' : 'Loading'}
         on={voice !== null}
         onClick={() => toggleNarration(card)}
       />
       <Action icon={MessageCircle} label="Go deeper" onClick={() => open('deeper')} />
       <Action icon={Brain} label={recalled ? 'Recalled' : 'Recall'} on={recalled} onClick={() => open('recall')} />
     </div>
+  );
+}
+
+/** Listen needs the access code. Stays open while a new code is tried. */
+function VoiceSheet() {
+  const narration = useNarration();
+  if (!narration?.error) return null;
+  return (
+    <Sheet title="Listen" onClose={stopNarration}>
+      <AiError error={narration.error} onRetry={retryNarration} />
+      <button type="button" onClick={() => speakOnDevice(narration.card)} className="btn-text mt-2">
+        Use the phone’s voice
+      </button>
+    </Sheet>
   );
 }
 

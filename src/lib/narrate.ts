@@ -1,7 +1,7 @@
 import {useSyncExternalStore} from 'react';
 import {MAX_SPEECH_CHARS} from '../../shared/limits';
 import type {IdeaCard} from '../../shared/types';
-import {fetchSpeech} from './api';
+import {ApiError, fetchSpeech} from './api';
 import {notify, subscribe} from './store';
 
 /** 0.05 s of silence, played inside the tap: iOS only allows later playback on a player the user has started. */
@@ -10,8 +10,9 @@ const SILENCE =
 const KEEP = 10; // recordings kept in memory, about 2 MB each
 
 interface Narration {
-  cardId: string;
-  playing: boolean; // false while the voice is loading
+  card: IdeaCard;
+  state: 'loading' | 'playing' | 'locked';
+  error?: unknown; // why it is locked; kept while a new access code is tried
 }
 
 let now: Narration | null = null;
@@ -32,17 +33,31 @@ export function stopNarration() {
   set(null);
 }
 
-export async function toggleNarration(card: IdeaCard) {
-  const wasThis = now?.cardId === card.id;
+export function toggleNarration(card: IdeaCard) {
+  const wasThis = now?.card === card;
   stopNarration();
-  if (wasThis) return;
+  if (!wasThis) void narrate(card);
+}
 
-  const current: Narration = {cardId: card.id, playing: false};
+/** Try again after entering the access code. */
+export function retryNarration() {
+  if (now) void narrate(now.card, now.error);
+}
+
+const script = (card: IdeaCard) =>
+  [card.title, card.summary, card.keyInsight, card.realWorldExample, card.counterOrApplication].join('\n\n');
+
+/** Must be called straight from a tap, or iOS will not allow any sound. */
+async function narrate(card: IdeaCard, error?: unknown) {
+  const current: Narration = {card, state: 'loading', error};
   set(current);
-  const text = [card.title, card.summary, card.keyInsight, card.realWorldExample, card.counterOrApplication].join('\n\n');
+  const text = script(card);
   player ??= new Audio();
+  player.onended = null; // still set from the last card; the end of the silence must not stop this one
   player.src = recordings.get(card.id) ?? SILENCE;
   player.play().catch(() => {});
+  // The phone's voice needs the tap too, in case it has to take over later.
+  window.speechSynthesis?.speak(new SpeechSynthesisUtterance(''));
 
   try {
     if (!recordings.has(card.id)) {
@@ -60,21 +75,27 @@ export async function toggleNarration(card: IdeaCard) {
     }
     if (now !== current) return;
     player.onended = stopNarration;
-    set({...current, playing: true});
-  } catch {
-    if (now === current) speakOnDevice(current, text);
+    set({card, state: 'playing'});
+  } catch (failure) {
+    if (now !== current) return;
+    if (failure instanceof ApiError && failure.needsCode) set({card, state: 'locked', error: failure});
+    else speakOnDevice(card);
   }
 }
 
 /** The phone's own voice: free, works offline, and covers for a missing server or a used-up quota. */
-function speakOnDevice(current: Narration, text: string) {
+export function speakOnDevice(card: IdeaCard) {
   if (!('speechSynthesis' in window)) return set(null);
-  const speech = new SpeechSynthesisUtterance(text);
+  const speech = new SpeechSynthesisUtterance(script(card));
   speech.lang = 'en-US';
-  const playing = {...current, playing: true};
+  const playing: Narration = {card, state: 'playing'};
   speech.onend = speech.onerror = () => {
     if (now === playing) set(null);
   };
   speechSynthesis.speak(speech);
   set(playing);
+  // iOS can ignore speech without any error. Don't show Stop over silence.
+  setTimeout(() => {
+    if (now === playing && !speechSynthesis.speaking) stopNarration();
+  }, 3000);
 }
