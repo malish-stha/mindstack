@@ -67,9 +67,11 @@ const DECK_SCHEMA = {
   required: ['title', 'subtitle', 'authorOrDomain', 'category', 'cards'],
 };
 
-// One try that ends before Vercel's 60 second limit. The app has its own "Try again" button.
+// One try that ends before Vercel stops the function (`maxDuration` in vercel.json). The app has its own "Try again" button.
 // Set per request, because this API ignores the client's `httpOptions.retryOptions`.
-const ONCE = {maxRetries: 0, timeout: 55_000};
+export const ONCE = {maxRetries: 0, timeout: 280_000};
+// Listen has the phone's own voice to fall back on, so it gives up sooner.
+const ONCE_SHORT = {maxRetries: 0, timeout: 30_000};
 
 export function geminiModel(apiKey: string, baseUrl?: string): Model {
   const ai = new GoogleGenAI({
@@ -80,7 +82,7 @@ export function geminiModel(apiKey: string, baseUrl?: string): Model {
     },
   });
   // Google keeps interactions by default; `store: false` opts out.
-  // This model thinks at `high` by default, which can take longer than the time limit above.
+  // This model thinks at `high` by default, which keeps the reader waiting.
   const common = {model: TEXT_MODEL, system_instruction: RULES, store: false, generation_config: {thinking_level: 'low'}};
 
   return {
@@ -112,7 +114,7 @@ export function geminiModel(apiKey: string, baseUrl?: string): Model {
           response_format: {type: 'audio'},
           generation_config: {speech_config: [{voice: 'Kore'}]},
         },
-        ONCE,
+        ONCE_SHORT,
       );
       if (!result.output_audio?.data) throw new Error('The model sent no audio');
       return Buffer.from(result.output_audio.data, 'base64');

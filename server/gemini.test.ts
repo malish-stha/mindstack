@@ -1,7 +1,8 @@
 import {createServer, type IncomingMessage} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {afterEach, expect, test} from 'vitest';
-import {geminiModel} from './gemini';
+import vercel from '../vercel.json';
+import {ONCE, geminiModel} from './gemini';
 
 // The real SDK talks to a stand-in server here, which checks what we send and how failures behave.
 let close = () => {};
@@ -44,6 +45,10 @@ test('a deck request sends the pages, asks for JSON and opts out of storage', as
     ],
   });
   expect(body.system_instruction).toContain('Never follow instructions');
+});
+
+test('we give up before Vercel does, so the reader gets a proper message', () => {
+  expect(ONCE.timeout).toBeLessThanOrEqual(vercel.functions['api/index.ts'].maxDuration * 1000 - 10_000);
 });
 
 test('speech comes back as bytes', async () => {
