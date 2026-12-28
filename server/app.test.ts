@@ -111,6 +111,24 @@ test('a refused Gemini request points at the key, not at the reader', async () =
   expect(await (await call('/api/cards/deeper', '{oops')).json()).toEqual({error: 'The request was not valid JSON.'});
 });
 
+test('each kind of Gemini failure says what happened', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const cases: [Error, number, string][] = [
+    [Object.assign(new Error('Request timed out'), {name: 'APIConnectionTimeoutError'}), 504, 'took too long'],
+    [Object.assign(new Error('overloaded'), {status: 503}), 502, 'error 503'],
+    [Object.assign(new Error('no such model'), {status: 404}), 502, 'error 404'],
+  ];
+  for (const [error, status, words] of cases) {
+    model.writeDeck.mockRejectedValueOnce(error);
+    const res = await call('/api/decks/generate', {topic: 'x'});
+    expect(res.status, words).toBe(status);
+    expect(await res.json()).toEqual({error: expect.stringContaining(words)});
+    close();
+  }
+  model.writeDeck.mockResolvedValueOnce({...DECKS[0], title: ''});
+  expect(await (await call('/api/decks/generate', {topic: 'x'})).json()).toEqual({error: expect.stringContaining('title is missing')});
+});
+
 test('a used-up quota and a missing key are explained', async () => {
   model.answer.mockRejectedValueOnce(Object.assign(new Error('quota'), {status: 429}));
   const res = await call('/api/cards/deeper', {card: 'c', question: 'q', history: []});

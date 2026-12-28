@@ -120,7 +120,11 @@ export function createApp(getModel: () => Model = defaultModel) {
     if ([400, 401, 403].includes(error.status ?? 0)) {
       return res.status(502).json({error: 'Gemini refused the request. Check GEMINI_API_KEY on the server.'});
     }
-    return res.status(502).json({error: 'Gemini did not give a usable answer. Try again.'});
+    if (error.name === 'APIConnectionTimeoutError') {
+      return res.status(504).json({error: 'Gemini took too long to answer. Try again, or send less at once.'});
+    }
+    if (error.status) return res.status(502).json({error: `Gemini is having a problem (error ${error.status}). Try again in a few minutes.`});
+    return res.status(502).json({error: `Gemini did not give a usable answer (${error.message}). Try again.`});
   });
 
   return app;
