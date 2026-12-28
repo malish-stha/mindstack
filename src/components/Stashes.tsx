@@ -2,7 +2,7 @@ import {useRef, useState} from 'react';
 import type {SavedCard} from '../../shared/types';
 import {makeBackup, mergeHabit, mergeLibrary, parseBackup, type Backup} from '../lib/backup';
 import {deleteStash, searchSaved} from '../lib/library';
-import {changeLibrary, useLibrary} from '../lib/libraryStore';
+import {changeLibrary, loadLibrary, useLibrary} from '../lib/libraryStore';
 import {dayKey} from '../lib/habit';
 import {getHabit, setHabit} from '../lib/store';
 import {CoverThumb} from './DeckCover';
@@ -84,11 +84,13 @@ export function Stashes() {
 }
 
 function BackupControls() {
-  const library = useLibrary()!;
   const picker = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState('');
 
   const exportFile = async () => {
+    const library = await loadLibrary();
+    setMessage(library ? '' : 'Your saved cards couldn’t be read, so no backup was made. Try again, or close Mindstack and open it again.');
+    if (!library) return;
     const json = makeBackup({habit: getHabit(), library});
     const file = new File([json], `mindstack-${dayKey()}.json`, {type: 'application/json'});
     // The share sheet is how an installed iPhone app saves to Files. Elsewhere, download it.

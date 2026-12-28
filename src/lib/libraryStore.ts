@@ -53,15 +53,18 @@ export async function changeLibrary(change: (library: Library) => Library): Prom
   return !problem;
 }
 
-export async function loadLibrary() {
+/** Read the library from storage again. Returns nothing if that fails, so an empty stand-in is never taken for the real one. */
+export async function loadLibrary(): Promise<Library | undefined> {
+  let loaded: Library | undefined;
   try {
-    library = await transact();
+    loaded = await transact();
   } catch (error) {
     console.error('Loading failed', error);
-    library = EMPTY_LIBRARY;
-    problem = true;
   }
+  problem = !loaded;
+  library = loaded ?? library ?? EMPTY_LIBRARY;
   notify();
+  return loaded;
 }
 
 export const useLibrary = () => useSyncExternalStore(subscribe, () => library);
