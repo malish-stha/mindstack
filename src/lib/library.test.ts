@@ -78,6 +78,19 @@ test('importing adds to what is here and loses nothing', () => {
   expect(habit).toMatchObject({totalCardsRead: 50, currentStreak: 3, longestStreak: 8, quizPassedIds: ['x', 'y']});
 });
 
+test('importing joins stashes that have the same name', () => {
+  const mine = addToNewStash(EMPTY_LIBRARY, a, 'Work');
+  const theirs = addToNewStash(addToNewStash(EMPTY_LIBRARY, a, 'work'), b, 'work');
+  const merged = mergeLibrary(mine, theirs);
+  const work = mine.stashes.at(-1)!;
+  expect(merged.stashes).toEqual(mine.stashes);
+  expect(findSaved(merged, a.id)!.stashIds).toEqual([work.id]);
+  expect(findSaved(merged, b.id)!.stashIds).toEqual([work.id]);
+  expect(mergeLibrary(merged, theirs)).toEqual(merged);
+  // A stash that was deleted here, but is in the backup, comes back under its own id.
+  expect(mergeLibrary({...EMPTY_LIBRARY, stashes: []}, theirs).stashes).toEqual(theirs.stashes);
+});
+
 test('importing an older backup keeps today and the streak', () => {
   const mine = {...EMPTY_HABIT, lastActiveDate: '2026-12-28', readCardIdsToday: ['a', 'b'], currentStreak: 3, longestStreak: 3, totalCardsRead: 20};
   const old = {...EMPTY_HABIT, lastActiveDate: '2026-12-20', readCardIdsToday: ['c'], currentStreak: 12, longestStreak: 12, totalCardsRead: 300};

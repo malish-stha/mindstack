@@ -1,6 +1,7 @@
 import type {HabitProgress, Library} from '../../shared/types';
 import {object, parseLibrary} from '../../shared/validate';
 import {parseHabit} from './habit';
+import {findStash} from './library';
 
 export interface Backup {
   habit: HabitProgress;
@@ -18,10 +19,12 @@ export function parseBackup(json: string): Backup {
   return {habit: parseHabit(JSON.stringify(raw.habit)), library: parseLibrary(raw.library)};
 }
 
-/** Add a backup to what is on this device. Nothing already here is removed. */
+/** Add a backup to what is on this device. Nothing already here is removed. Stashes with the same name become one. */
 export function mergeLibrary(mine: Library, theirs: Library): Library {
   const addNew = <T extends {id: string}>(a: T[], b: T[]) => [...a, ...b.filter((x) => !a.some((y) => y.id === x.id))];
-  const incoming = new Map(theirs.saved.map((s) => [s.card.id, s]));
+  // Which stash here each of theirs goes into: the same one, one with the same name, or itself if it is new.
+  const ids = new Map(theirs.stashes.map(({id, name}) => [id, mine.stashes.some((s) => s.id === id) ? id : (findStash(mine, name)?.id ?? id)]));
+  const incoming = new Map(theirs.saved.map((s) => [s.card.id, {...s, stashIds: [...new Set(s.stashIds.map((id) => ids.get(id) ?? id))]}]));
   const saved = mine.saved.map((s) => {
     const other = incoming.get(s.card.id);
     if (!other) return s;
@@ -30,7 +33,7 @@ export function mergeLibrary(mine: Library, theirs: Library): Library {
     return {...s, stashIds: [...new Set([...s.stashIds, ...other.stashIds])], note};
   });
   return {
-    stashes: addNew(mine.stashes, theirs.stashes),
+    stashes: addNew(mine.stashes, theirs.stashes.filter((s) => ids.get(s.id) === s.id)),
     saved: [...saved, ...incoming.values()].sort((a, b) => b.savedAt - a.savedAt),
     decks: addNew(mine.decks, theirs.decks),
   };

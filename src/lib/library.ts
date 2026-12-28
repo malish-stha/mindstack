@@ -15,6 +15,8 @@ export const newId = () => Date.now().toString(36) + Math.random().toString(36).
 
 export const findSaved = (library: Library, cardId: string) => library.saved.find((s) => s.card.id === cardId);
 
+export const findStash = (library: Library, name: string) => library.stashes.find((s) => s.name.toLowerCase() === name.toLowerCase());
+
 /** Save a card's stashes and note. A card with neither is no longer saved. */
 export function setSaved(library: Library, card: IdeaCard, change: Partial<Pick<SavedCard, 'stashIds' | 'note'>>): Library {
   const old = findSaved(library, card.id);
@@ -31,7 +33,7 @@ export function toggleStash(library: Library, card: IdeaCard, stashId: string): 
 
 /** Make a stash and put the card in it. If the name is taken, use the existing stash. */
 export function addToNewStash(library: Library, card: IdeaCard, name: string): Library {
-  const taken = library.stashes.find((s) => s.name.toLowerCase() === name.toLowerCase());
+  const taken = findStash(library, name);
   const stash = taken ?? {id: newId(), name};
   const ids = findSaved(library, card.id)?.stashIds ?? [];
   return setSaved(taken ? library : {...library, stashes: [...library.stashes, stash]}, card, {
