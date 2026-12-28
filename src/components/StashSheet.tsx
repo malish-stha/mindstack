@@ -56,24 +56,25 @@ export function StashSheet({card, onClose}: {card: IdeaCard; onClose: () => void
   );
 }
 
-/** Saves shortly after you stop typing, and straight away when the sheet closes or the app goes to the background. */
+/** Saves shortly after you stop typing, and straight away when the sheet closes or the app goes to the background. A failed save is tried again. */
 function NoteField({card, initial}: {card: IdeaCard; initial: string}) {
   const [note, setNote] = useState(initial);
   const unsaved = useRef<string | null>(null);
 
   useEffect(() => {
-    const save = () => {
-      if (unsaved.current === null) return;
+    const save = async () => {
       const text = unsaved.current;
+      if (text === null) return;
       unsaved.current = null;
-      void changeLibrary((lib) => setSaved(lib, card, {note: text}));
+      const saved = await changeLibrary((lib) => setSaved(lib, card, {note: text}));
+      if (!saved) unsaved.current ??= text; // unless something newer was typed meanwhile
     };
     const timer = setInterval(save, 600);
     document.addEventListener('visibilitychange', save);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', save);
-      save();
+      void save();
     };
   }, [card]);
 
