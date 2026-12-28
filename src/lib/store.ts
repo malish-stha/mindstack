@@ -49,9 +49,14 @@ export function setHabit(next: HabitProgress) {
 // iOS keeps a Home Screen app alive for days, so check for a new day whenever it comes back.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  shown = habitOn(habit, dayKey());
+  day = dayKey();
+  shown = habitOn(habit, day);
   notify();
 });
+
+let day = dayKey();
+/** The day the app was last opened or brought back. It doesn't change at midnight while you read. */
+export const useDay = () => useSyncExternalStore(subscribe, () => day);
 
 const isDark = () => document.documentElement.classList.contains('dark');
 export const useDark = () => useSyncExternalStore(subscribe, isDark);

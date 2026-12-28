@@ -5,11 +5,12 @@ import {Discover} from './components/Discover';
 import {Distill} from './components/Distill';
 import {FocusFeed} from './components/FocusFeed';
 import {InstallGuide} from './components/InstallGuide';
+import {JobNotices} from './components/JobNotices';
 import {Stashes} from './components/Stashes';
 import {findDeck} from './data';
 import {useLibrary, useStorageProblem} from './lib/libraryStore';
 import {parseRoute, useHash, type Route} from './lib/route';
-import {toggleTheme, useDark, useHabit} from './lib/store';
+import {toggleTheme, useDark, useDay, useHabit} from './lib/store';
 
 const TABS = [
   {href: '#/focus', label: 'Focus', icon: BookOpen, screens: ['focus']},
@@ -23,6 +24,8 @@ export default function App() {
   const route = parseRoute(hash);
   const library = useLibrary();
   const problem = useStorageProblem();
+  const day = useDay();
+  const daily = route.screen === 'focus' && !route.deckId;
   return (
     <div className="flex h-dvh flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
       <TopBar screen={route.screen} />
@@ -32,8 +35,9 @@ export default function App() {
           Couldn’t reach this device’s storage, so your last change was not saved. Close Mindstack and open it again.
         </p>
       ) : null}
-      {/* A new key per address gives every screen a fresh scroll position. */}
-      <main key={hash} className="min-h-0 flex-1 overflow-y-auto">
+      <JobNotices hash={hash} />
+      {/* A new key per address gives every screen a fresh scroll position. The daily feed also starts again each day. */}
+      <main key={daily ? `${hash} ${day}` : hash} className="min-h-0 flex-1 overflow-y-auto">
         {library ? <Screen route={route} /> : null}
       </main>
       <nav aria-label="Main" className="flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
