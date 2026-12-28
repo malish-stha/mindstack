@@ -1,1 +1,75 @@
 @import "tailwindcss";
+@import "@fontsource-variable/fraunces/opsz.css";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource/ibm-plex-mono/400.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --background: #f7f5f0;
+  --surface: #ffffff;
+  --line: #e7e3da;
+  --foreground: #181614;
+  --muted: #57534e;
+  --primary: #1e3a8a;
+  --on-primary: #ffffff;
+  --accent: #b45309;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0e0e0d;
+  --surface: #181715;
+  --line: #2a2825;
+  --foreground: #f5f3ee;
+  --muted: #a8a29e;
+  --primary: #60a5fa;
+  --on-primary: #0e0e0d;
+  --accent: #f59e0b;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-serif: "Fraunces Variable", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-serif text-balance;
+    font-optical-sizing: auto;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility press {
+  transition: transform 150ms ease-out;
+  &:active {
+    transform: scale(0.98);
+  }
+}
