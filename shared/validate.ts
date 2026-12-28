@@ -1,5 +1,5 @@
-import {CATEGORIES, ORIGINS} from './types';
-import type {CardContent, Deck, DeckDraft, DeckInfo, IdeaCard, Library, RecallQuiz, SavedCard} from './types';
+import {CATEGORIES, ORIGINS} from './types.js';
+import type {CardContent, Deck, DeckDraft, DeckInfo, IdeaCard, Library, RecallQuiz, SavedCard} from './types.js';
 
 // Checks for data we did not write ourselves: AI answers and backup files.
 // Each function returns a clean copy with only the known fields, or throws.

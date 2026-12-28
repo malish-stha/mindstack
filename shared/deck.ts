@@ -1,4 +1,4 @@
-import type {CardContent, Deck} from './types';
+import type {CardContent, Deck} from './types.js';
 
 const WORDS_PER_SEC = 220 / 60;
 
