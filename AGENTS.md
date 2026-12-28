@@ -28,6 +28,7 @@ Don't show a control before it works. No dead buttons, no "coming soon".
 
 - `shared/`: the data model, validation and limits used by both the app and the server
 - `server/`: the Express API. `app.ts` has the routes and access lock, `gemini.ts` is the only file that talks to Gemini
+- `e2e/regressions.spec.ts`: one browser test per bug found in review. Add one when you fix a bug
 - `api/index.ts`: hands the same Express app to Vercel. In development, a small plugin in `vite.config.ts` serves it
 - `src/data/`: one file per deck, registered in `index.ts`
 - `src/lib/`: logic without React components (progress, library, backup, feed, PDF, audio, routing), with tests alongside
