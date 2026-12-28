@@ -19,7 +19,7 @@ Run the type check, unit tests and browser tests before every push. They don't d
 1. App shell, theme, reading progress, 8 decks, Focus Feed, Discover (built)
 2. Stashes, notes, recall quizzes, JSON backup (built)
 3. Offline support and installation (built, **not yet tried on the real iPhone**)
-4. AI: topic generation, Go Deeper, audio (built, **not yet tried with a real Gemini key**)
+4. AI: topic generation, Go Deeper, audio (built; making a deck works live with real Gemini, **Go Deeper and audio not yet confirmed**)
 5. PDF upload and distillation (built, **not yet tried with a real Gemini key**)
 
 Don't show a control before it works. No dead buttons, no "coming soon".
