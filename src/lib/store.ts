@@ -21,28 +21,37 @@ function read(key: string): string | null {
   }
 }
 
-function write(key: string, value: string) {
+/** Returns false if storage is full or blocked. Reading must go on, and the in-memory copy still updates. */
+function write(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
-    // Storage full or blocked. Reading must go on, and the in-memory copy still updates.
+    return false;
   }
 }
 
 let habit = parseHabit(read(HABIT_KEY));
+let stored = true; // false once a save fails: from then on memory is newer than storage
 let shown = habitOn(habit, dayKey());
 
 export const getHabit = () => shown;
 export const useHabit = (): HabitProgress => useSyncExternalStore(subscribe, getHabit);
 
-export const markRead = (card: IdeaCard) => setHabit(recordRead(habit, card, dayKey()));
-export const markQuizPassed = (cardId: string) => setHabit(recordQuiz(habit, cardId));
+export const markRead = (card: IdeaCard) => changeHabit((now) => recordRead(now, card, dayKey()));
+export const markQuizPassed = (cardId: string) => changeHabit((now) => recordQuiz(now, cardId));
 
-export function setHabit(next: HabitProgress) {
-  if (next === habit) return;
-  habit = next;
-  shown = habitOn(next, dayKey());
-  write(HABIT_KEY, JSON.stringify(habit));
+/** Another open tab may have saved progress since we last looked. */
+function refreshHabit() {
+  const json = stored ? read(HABIT_KEY) : null;
+  if (json) habit = parseHabit(json);
+}
+
+export function changeHabit(change: (habit: HabitProgress) => HabitProgress) {
+  refreshHabit();
+  habit = change(habit);
+  shown = habitOn(habit, dayKey());
+  stored = write(HABIT_KEY, JSON.stringify(habit));
   notify();
 }
 
@@ -50,6 +59,7 @@ export function setHabit(next: HabitProgress) {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   day = dayKey();
+  refreshHabit();
   shown = habitOn(habit, day);
   notify();
 });

@@ -4,7 +4,7 @@ import {makeBackup, mergeHabit, mergeLibrary, parseBackup, type Backup} from '..
 import {deleteStash, searchSaved} from '../lib/library';
 import {changeLibrary, loadLibrary, useLibrary} from '../lib/libraryStore';
 import {dayKey} from '../lib/habit';
-import {getHabit, setHabit} from '../lib/store';
+import {changeHabit, getHabit} from '../lib/store';
 import {CoverThumb} from './DeckCover';
 import {StashSheet} from './StashSheet';
 
@@ -119,7 +119,7 @@ function BackupControls() {
       return;
     }
     if (!(await changeLibrary((lib) => mergeLibrary(lib, backup.library)))) return;
-    setHabit(mergeHabit(getHabit(), backup.habit));
+    changeHabit((habit) => mergeHabit(habit, backup.habit));
     setMessage(`Added the backup: ${backup.library.saved.length} saved cards and ${backup.library.decks.length} decks.`);
   };
 

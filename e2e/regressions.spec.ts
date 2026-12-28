@@ -253,3 +253,29 @@ test('14: pasting more than fits says what will be used', async ({page}) => {
   await page.getByPlaceholder('Paste an article').fill('x'.repeat(200_001));
   await expect(page.getByText('Only the first 200,000 characters')).toBeVisible();
 });
+
+test('16: two open tabs add up instead of overwriting each other', async ({page, context}) => {
+  await page.goto('/#/focus/power');
+  const other = await context.newPage();
+  await other.goto('/#/focus/history');
+  await expect(page.getByLabel('1 of 5 cards read today')).toBeVisible({timeout: 8000});
+  await expect(other.getByLabel('2 of 5 cards read today')).toBeVisible({timeout: 8000});
+  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByLabel('2 of 5 cards read today')).toBeVisible();
+});
+
+test('16: progress still counts when storage fills up', async ({page}) => {
+  await page.clock.install();
+  await page.goto('/#/focus/power');
+  await expect(page.locator('article')).toHaveCount(5);
+  for (const count of [1, 2, 3]) {
+    await page.clock.runFor(4500);
+    await expect(page.getByLabel(`${count} of 5 cards read today`)).toBeVisible();
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new Error('full');
+      };
+    });
+    await page.keyboard.press('ArrowDown');
+  }
+});
