@@ -86,37 +86,65 @@ const ART: Record<string, {cloth: string; ink: string; art: ReactNode}> = {
   },
 };
 
-function Art({deckId}: {deckId: string}) {
+/** Book cloth for decks without their own art. */
+const CLOTHS = [
+  {cloth: '#3B2A4A', ink: '#EADCF0'},
+  {cloth: '#6B2F3A', ink: '#F6E1D3'},
+  {cloth: '#23404F', ink: '#DCE8E4'},
+  {cloth: '#4A4A2A', ink: '#F0EBCB'},
+  {cloth: '#C7B299', ink: '#2E2015'},
+];
+
+/** The same deck always gets the same cloth. */
+function clothFor(deckId: string) {
+  const sum = [...deckId].reduce((total, char) => total + char.charCodeAt(0), 0);
+  return CLOTHS[sum % CLOTHS.length];
+}
+
+function Art({children}: {children: ReactNode}) {
   return (
     <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
-      {ART[deckId].art}
+      {children}
     </svg>
   );
 }
 
 /** The deck's title is always written next to the cover, so screen readers can skip it. */
 export function DeckCover({deck, className = ''}: {deck: Deck; className?: string}) {
-  const {cloth, ink} = ART[deck.id];
+  const own = ART[deck.id];
+  const {cloth, ink} = own ?? clothFor(deck.id);
   return (
     <div
       aria-hidden="true"
       className={`@container flex aspect-[5/7] flex-col justify-between overflow-hidden rounded-r-md rounded-l-xs ${className}`}
       style={{background: cloth, color: ink, boxShadow: 'inset 5px 0 6px -4px rgb(0 0 0 / 0.45)'}}
     >
-      <div className="px-[10cqw] pt-[9cqw]">
-        <Art deckId={deck.id} />
-      </div>
-      <p className="px-[10cqw] pb-[10cqw] font-serif text-[10cqw] leading-[1.12] font-medium text-balance">{deck.title}</p>
+      {own ? (
+        <>
+          <div className="px-[10cqw] pt-[9cqw]">
+            <Art>{own.art}</Art>
+          </div>
+          <p className="px-[10cqw] pb-[10cqw] font-serif text-[10cqw] leading-[1.12] font-medium text-balance">{deck.title}</p>
+        </>
+      ) : (
+        <>
+          <p className="mx-[10cqw] mt-[12cqw] line-clamp-6 font-serif text-[13cqw] leading-[1.1] font-medium break-words">{deck.title}</p>
+          <p className="mx-[10cqw] mb-[10cqw] line-clamp-2 border-t border-current pt-[5cqw] text-[7.5cqw] leading-tight">
+            {deck.authorOrDomain}
+          </p>
+        </>
+      )}
     </div>
   );
 }
 
 /** Small version for the feed: the art without the title. */
 export function CoverThumb({deckId}: {deckId: string}) {
-  const {cloth, ink} = ART[deckId];
+  const own = ART[deckId];
+  const {cloth, ink} = own ?? clothFor(deckId);
   return (
     <span className="grid h-11 w-9 shrink-0 place-items-center rounded-r-sm rounded-l-xs p-1" style={{background: cloth, color: ink}}>
-      <Art deckId={deckId} />
+      <Art>{own?.art ?? <path strokeWidth="5" d="M16 26H84M16 50H84M16 74H56" />}</Art>
     </span>
   );
 }
