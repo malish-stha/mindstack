@@ -73,3 +73,36 @@
     transform: scale(0.98);
   }
 }
+
+@utility btn {
+  @apply press inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-primary px-6 font-semibold text-on-primary disabled:opacity-60;
+}
+
+@utility btn-quiet {
+  @apply press inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 font-semibold disabled:opacity-60;
+}
+
+@utility btn-text {
+  @apply inline-flex min-h-11 items-center text-[15px] text-muted underline underline-offset-4;
+}
+
+/* 16px or larger, or iOS zooms the page when the field gets focus */
+@utility field {
+  @apply min-h-12 w-full rounded-md border border-muted bg-background px-3.5 py-2.5 text-base text-foreground placeholder:text-muted;
+}
+
+@utility tabs {
+  @apply -mx-5 flex gap-6 overflow-x-auto px-5;
+  scrollbar-width: none;
+}
+
+@utility tab {
+  @apply min-h-11 min-w-11 shrink-0 border-b-2 border-transparent text-[15px] text-muted -outline-offset-2 aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-foreground;
+}
+
+@utility sheet {
+  transition: transform 180ms ease-out;
+  @starting-style {
+    transform: translateY(24px);
+  }
+}
