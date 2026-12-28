@@ -36,13 +36,23 @@ export function mergeLibrary(mine: Library, theirs: Library): Library {
   };
 }
 
-/** Keep whichever history has more reading in it. Two histories can't be added up without counting days twice. */
+/**
+ * Today's cards and the streak come from whichever side was read more recently. Totals can't be added up without
+ * counting days twice, so the higher one is kept.
+ */
 export function mergeHabit(mine: HabitProgress, theirs: HabitProgress): HabitProgress {
-  const base = theirs.totalCardsRead > mine.totalCardsRead ? theirs : mine;
+  const latest = theirs.lastActiveDate > mine.lastActiveDate ? theirs : mine;
+  const sameDay = theirs.lastActiveDate === mine.lastActiveDate;
+  const max = (key: 'currentStreak' | 'longestStreak' | 'totalCardsRead' | 'totalReadSec') => Math.max(mine[key], theirs[key]);
+  const union = (key: 'readCardIdsToday' | 'quizPassedIds') => [...new Set([...mine[key], ...theirs[key]])];
   return {
-    ...base,
     dailyGoal: mine.dailyGoal,
-    longestStreak: Math.max(mine.longestStreak, theirs.longestStreak),
-    quizPassedIds: [...new Set([...mine.quizPassedIds, ...theirs.quizPassedIds])],
+    lastActiveDate: latest.lastActiveDate,
+    readCardIdsToday: sameDay ? union('readCardIdsToday') : latest.readCardIdsToday,
+    currentStreak: sameDay ? max('currentStreak') : latest.currentStreak,
+    longestStreak: max('longestStreak'),
+    totalCardsRead: max('totalCardsRead'),
+    totalReadSec: max('totalReadSec'),
+    quizPassedIds: union('quizPassedIds'),
   };
 }
