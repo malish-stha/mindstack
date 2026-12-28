@@ -8,6 +8,7 @@ export const EMPTY_HABIT: HabitProgress = {
   lastActiveDate: '',
   totalCardsRead: 0,
   totalReadSec: 0,
+  quizPassedIds: [],
 };
 
 /** Local calendar day as YYYY-MM-DD. */
@@ -48,6 +49,9 @@ export function recordRead(
   };
 }
 
+export const recordQuiz = (habit: HabitProgress, cardId: string): HabitProgress =>
+  habit.quizPassedIds.includes(cardId) ? habit : {...habit, quizPassedIds: [...habit.quizPassedIds, cardId]};
+
 /** Rebuild progress from stored JSON, falling back field by field if any of it is damaged. */
 export function parseHabit(json: string | null): HabitProgress {
   let raw: Record<string, unknown>;
@@ -60,14 +64,16 @@ export function parseHabit(json: string | null): HabitProgress {
     const value = raw[key];
     return typeof value === 'number' && value >= 0 ? value : (EMPTY_HABIT[key] as number);
   };
-  const {readCardIdsToday: ids, lastActiveDate: last} = raw;
+  const strings = (value: unknown) => (Array.isArray(value) ? value.filter((id) => typeof id === 'string') : []);
+  const last = raw.lastActiveDate;
   return {
     dailyGoal: count('dailyGoal') || EMPTY_HABIT.dailyGoal,
-    readCardIdsToday: Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [],
+    readCardIdsToday: strings(raw.readCardIdsToday),
     currentStreak: count('currentStreak'),
     longestStreak: count('longestStreak'),
     lastActiveDate: typeof last === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(last) ? last : '',
     totalCardsRead: count('totalCardsRead'),
     totalReadSec: count('totalReadSec'),
+    quizPassedIds: strings(raw.quizPassedIds),
   };
 }

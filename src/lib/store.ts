@@ -1,14 +1,14 @@
 import {useSyncExternalStore} from 'react';
 import type {HabitProgress, IdeaCard} from '../../shared/types';
-import {dayKey, habitOn, parseHabit, recordRead} from './habit';
+import {dayKey, habitOn, parseHabit, recordQuiz, recordRead} from './habit';
 
 const HABIT_KEY = 'mindstack:habit:v1';
 const THEME_KEY = 'mindstack:theme:v1'; // also read by the inline script in index.html
 
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((listener) => listener());
+export const notify = () => listeners.forEach((listener) => listener());
 
-function subscribe(listener: () => void) {
+export function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -35,11 +35,13 @@ let shown = habitOn(habit, dayKey());
 export const getHabit = () => shown;
 export const useHabit = (): HabitProgress => useSyncExternalStore(subscribe, getHabit);
 
-export function markRead(card: IdeaCard) {
-  const next = recordRead(habit, card, dayKey());
+export const markRead = (card: IdeaCard) => setHabit(recordRead(habit, card, dayKey()));
+export const markQuizPassed = (cardId: string) => setHabit(recordQuiz(habit, cardId));
+
+export function setHabit(next: HabitProgress) {
   if (next === habit) return;
   habit = next;
-  shown = next;
+  shown = habitOn(next, dayKey());
   write(HABIT_KEY, JSON.stringify(habit));
   notify();
 }
