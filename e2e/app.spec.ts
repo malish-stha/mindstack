@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 
-const SCREENS = ['#/focus', '#/discover', '#/deck/power'];
+const SCREENS = ['#/focus', '#/discover', '#/deck/power', '#/stashes', '#/distill'];
 
 test('every card fits the screen without scrolling', async ({page}) => {
   await page.goto('/');
