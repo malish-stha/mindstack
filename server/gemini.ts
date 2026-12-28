@@ -1,7 +1,8 @@
 import {GoogleGenAI} from '@google/genai';
 import {CATEGORIES} from '../shared/types.js';
 
-const TEXT_MODEL = 'gemini-helium';
+// Tried in this order. All are free, and each has its own free limit.
+export const TEXT_MODELS = ['gemini-helium', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const SPEECH_MODEL = 'gemini-3.8-flash-lite-tts';
 
 /** What the routes need from an AI model. Tests pass in a fake one. */
@@ -67,11 +68,26 @@ const DECK_SCHEMA = {
   required: ['title', 'subtitle', 'authorOrDomain', 'category', 'cards'],
 };
 
-// One try that ends before Vercel stops the function (`maxDuration` in vercel.json). The app has its own "Try again" button.
+// One try per model. All of them together must end before Vercel stops the function (`maxDuration` in vercel.json).
 // Set per request, because this API ignores the client's `httpOptions.retryOptions`.
-export const ONCE = {maxRetries: 0, timeout: 280_000};
+export const ONCE = {maxRetries: 0, timeout: 90_000};
 // Listen has the phone's own voice to fall back on, so it gives up sooner.
 const ONCE_SHORT = {maxRetries: 0, timeout: 30_000};
+
+/** Moves on to the next model when one is overloaded, out of quota or gives a broken answer. */
+async function firstWorking<T>(call: (model: string) => Promise<T>): Promise<T> {
+  let firstError: unknown;
+  for (const model of TEXT_MODELS) {
+    try {
+      return await call(model);
+    } catch (error) {
+      const {status, name} = error as {status?: number; name?: string};
+      console.warn(`${model} failed:`, status ?? name);
+      firstError ??= error;
+    }
+  }
+  throw firstError;
+}
 
 export function geminiModel(apiKey: string, baseUrl?: string): Model {
   const ai = new GoogleGenAI({
@@ -83,27 +99,32 @@ export function geminiModel(apiKey: string, baseUrl?: string): Model {
   });
   // Google keeps interactions by default; `store: false` opts out.
   // This model thinks at `high` by default, which keeps the reader waiting.
-  const common = {model: TEXT_MODEL, system_instruction: RULES, store: false, generation_config: {thinking_level: 'low'}};
+  const common = {system_instruction: RULES, store: false, generation_config: {thinking_level: 'low'}};
 
   return {
     async writeDeck(prompt, jpegs = []) {
-      const result = await ai.interactions.create(
-        {
-          ...common,
-          input: [
-            {type: 'text', text: prompt},
-            ...jpegs.map((data) => ({type: 'image' as const, data, mime_type: 'image/jpeg' as const})),
-          ],
-          response_format: {type: 'text', mime_type: 'application/json', schema: DECK_SCHEMA},
-        },
-        ONCE,
-      );
-      return JSON.parse(result.output_text ?? '');
+      return firstWorking(async (model) => {
+        const result = await ai.interactions.create(
+          {
+            ...common,
+            model,
+            input: [
+              {type: 'text', text: prompt},
+              ...jpegs.map((data) => ({type: 'image' as const, data, mime_type: 'image/jpeg' as const})),
+            ],
+            response_format: {type: 'text', mime_type: 'application/json', schema: DECK_SCHEMA},
+          },
+          ONCE,
+        );
+        return JSON.parse(result.output_text ?? '');
+      });
     },
     async answer(prompt) {
-      const result = await ai.interactions.create({...common, input: prompt}, ONCE);
-      if (!result.output_text) throw new Error('The model sent no text');
-      return result.output_text;
+      return firstWorking(async (model) => {
+        const result = await ai.interactions.create({...common, model, input: prompt}, ONCE);
+        if (!result.output_text) throw new Error('The model sent no text');
+        return result.output_text;
+      });
     },
     async speak(text) {
       const result = await ai.interactions.create(
