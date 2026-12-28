@@ -1,34 +1,17 @@
 import {useRef, useState, type FormEvent} from 'react';
-import {CATEGORIES, type Category, type Deck} from '../../shared/types';
-import {distillScan, distillText} from '../lib/api';
-import {addDeck} from '../lib/library';
-import {changeLibrary} from '../lib/libraryStore';
-import {MAX_SCAN_PAGES, fitText, isScanned, openPdf, range, readPages, renderPages, type Pdf} from '../lib/pdf';
+import {CATEGORIES, type Category} from '../../shared/types';
+import {ApiError, distillScan, distillText} from '../lib/api';
+import {clearJob, runJob, useJobs} from '../lib/jobs';
+import {MAX_SCAN_PAGES, MAX_TEXT, fitText, isScanned, openPdf, range, readPages, renderPages, type Pdf} from '../lib/pdf';
 import {AiError} from './AiError';
 
 type Chosen = {category?: Category};
 
-/** Runs one job at a time and tracks its progress text and error. On success it opens the new deck. */
-function useDeckJob() {
-  const [step, setStep] = useState('');
-  const [error, setError] = useState<unknown>(null);
-  const run = async (work: (setStep: (step: string) => void) => Promise<Deck | null>) => {
-    setError(null);
-    setStep('Starting…');
-    try {
-      const deck = await work(setStep);
-      if (deck && (await changeLibrary((lib) => addDeck(lib, deck)))) location.hash = `#/deck/${deck.id}`;
-    } catch (failure) {
-      console.error('Distilling failed', failure);
-      setError(failure);
-    }
-    setStep('');
-  };
-  return {step, error, setError, run};
-}
+const SCREEN = '#/distill';
 
 export function Distill() {
   const [mode, setMode] = useState<'pdf' | 'text'>('pdf');
+  const job = useJobs()[SCREEN];
   return (
     <div className="mx-auto max-w-xl px-5 pt-4 pb-10 lg:pt-8">
       <h1 className="text-4xl font-semibold tracking-tight lg:text-5xl">Distill</h1>
@@ -42,6 +25,10 @@ export function Distill() {
         </button>
       </div>
       {mode === 'pdf' ? <PdfForm /> : <TextForm />}
+      {/* Here rather than in the forms, so progress still shows when you come back to this screen. */}
+      <p aria-live="polite" className="mt-2 text-[15px] text-muted">
+        {job?.step}
+      </p>
       <p className="mt-6 text-[13px] leading-normal text-muted">
         The text goes to Google’s Gemini. On its free tier, Google may use it to improve its products, so leave out anything
         private.
@@ -59,12 +46,12 @@ function PdfForm() {
   const [from, setFrom] = useState('1');
   const [to, setTo] = useState('');
   const [chosen, setChosen] = useState<Chosen>({});
-  const {step, error, setError, run} = useDeckJob();
+  const job = useJobs()[SCREEN];
 
   const choose = async (file: File) => {
     setOpening(true);
     setProblem('');
-    setError(null);
+    clearJob(SCREEN);
     void pdf?.doc.loadingTask.destroy();
     setPdf(null);
     try {
@@ -95,7 +82,7 @@ function PdfForm() {
     const tooManyScans = `These pages are scanned pictures. Choose ${MAX_SCAN_PAGES} pages or fewer at a time.`;
     if (pdf.scanned && pages.length > MAX_SCAN_PAGES) return setProblem(tooManyScans);
     setProblem('');
-    void run(async (setStep) => {
+    void runJob(SCREEN, async (setStep) => {
       const texts = await readPages(pdf.doc, pages, (done) => setStep(`Reading page ${done} of ${pages.length}`));
       const extra = {...chosen, origin: 'pdf_book' as const, ...(whole ? {} : {pdfPageRange: `${first}-${last}`})};
       if (!isScanned(texts)) {
@@ -105,10 +92,10 @@ function PdfForm() {
       // A text book can still have a scanned section, so check again for the pages chosen.
       if (pages.length > MAX_SCAN_PAGES) {
         setWhole(false);
-        setProblem(tooManyScans);
-        return null;
+        throw new ApiError(tooManyScans);
       }
       const images = await renderPages(pdf.doc, pages, (done) => setStep(`Preparing page ${done} of ${pages.length}`));
+      if (!images.length) throw new ApiError('These pages came out blank, so nothing was sent. Try other pages, or another copy of the PDF.');
       setStep('Reading the scans. This can take a minute.');
       return distillScan({title: pdf.title, images}, extra);
     });
@@ -127,7 +114,7 @@ function PdfForm() {
         <button
           type="button"
           onClick={() => picker.current!.click()}
-          disabled={opening || step !== ''}
+          disabled={opening || Boolean(job?.step)}
           className="btn-quiet w-full"
         >
           {opening ? 'Opening…' : pdf ? 'Choose another PDF' : 'Choose a PDF'}
@@ -174,7 +161,7 @@ function PdfForm() {
               </div>
             )}
             <CategoryPicker chosen={chosen} onChange={setChosen} />
-            <SubmitButton step={step} />
+            <SubmitButton busy={Boolean(job?.step)} />
           </>
         ) : null}
         {problem ? (
@@ -183,7 +170,7 @@ function PdfForm() {
           </p>
         ) : null}
       </form>
-      {error ? <AiError error={error} onRetry={distill} /> : null}
+      {job?.error ? <AiError error={job.error} onRetry={pdf ? distill : job.retry} /> : null}
     </>
   );
 }
@@ -193,12 +180,12 @@ function TextForm() {
   const [text, setText] = useState('');
   const [chosen, setChosen] = useState<Chosen>({});
   const [problem, setProblem] = useState('');
-  const {step, error, run} = useDeckJob();
+  const job = useJobs()[SCREEN];
 
   const distill = () => {
     if (text.trim().length < 200) return setProblem('Paste a little more: at least a paragraph or two.');
     setProblem('');
-    void run((setStep) => {
+    void runJob(SCREEN, (setStep) => {
       setStep('Writing the cards. This can take a minute.');
       return distillText({title: title.trim() || 'My notes', text: fitText([text])}, {...chosen, origin: 'distilled'});
     });
@@ -233,15 +220,20 @@ function TextForm() {
             className="field mt-1.5 block resize-y"
           />
         </label>
+        {text.length > MAX_TEXT ? (
+          <p role="status" className="mt-2 text-[15px] leading-normal">
+            This is too long to send in one go. Only the first {MAX_TEXT.toLocaleString('en-US')} characters will be used.
+          </p>
+        ) : null}
         <CategoryPicker chosen={chosen} onChange={setChosen} />
-        <SubmitButton step={step} />
+        <SubmitButton busy={Boolean(job?.step)} />
         {problem ? (
           <p role="alert" className="mt-4 rounded-md border border-accent p-4 leading-normal">
             {problem}
           </p>
         ) : null}
       </form>
-      {error ? <AiError error={error} onRetry={distill} /> : null}
+      {job?.error ? <AiError error={job.error} onRetry={text.trim() ? distill : job.retry} /> : null}
     </>
   );
 }
@@ -273,15 +265,10 @@ function CategoryPicker({chosen, onChange}: {chosen: Chosen; onChange: (chosen: 
   );
 }
 
-function SubmitButton({step}: {step: string}) {
+function SubmitButton({busy}: {busy: boolean}) {
   return (
-    <>
-      <button type="submit" disabled={step !== ''} className="btn mt-5 w-full">
-        {step ? 'Working…' : 'Make a deck'}
-      </button>
-      <p aria-live="polite" className="mt-2 text-[15px] text-muted">
-        {step}
-      </p>
-    </>
+    <button type="submit" disabled={busy} className="btn mt-5 w-full">
+      {busy ? 'Working…' : 'Make a deck'}
+    </button>
   );
 }

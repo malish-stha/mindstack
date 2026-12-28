@@ -2,8 +2,8 @@ import {useState, type FormEvent} from 'react';
 import {CATEGORIES, type Deck} from '../../shared/types';
 import {DECKS} from '../data';
 import {generateDeck} from '../lib/api';
-import {addDeck} from '../lib/library';
-import {changeLibrary, useLibrary} from '../lib/libraryStore';
+import {runJob, useJobs} from '../lib/jobs';
+import {useLibrary} from '../lib/libraryStore';
 import {useHabit} from '../lib/store';
 import {AiError} from './AiError';
 import {DeckCover} from './DeckCover';
@@ -67,21 +67,12 @@ function Shelf({title, decks}: {title?: string; decks: Deck[]}) {
 
 function TopicForm() {
   const [topic, setTopic] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const job = useJobs()['#/discover'];
+  const busy = Boolean(job?.step);
 
-  const make = async () => {
+  const make = () => {
     const clean = topic.trim();
-    if (!clean || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const deck = await generateDeck(clean);
-      if (await changeLibrary((lib) => addDeck(lib, deck))) location.hash = `#/deck/${deck.id}`;
-    } catch (failure) {
-      setError(failure);
-    }
-    setBusy(false);
+    if (clean) void runJob('#/discover', () => generateDeck(clean));
   };
 
   return (
@@ -89,7 +80,7 @@ function TopicForm() {
       <form
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
-          void make();
+          make();
         }}
       >
         <label>
@@ -106,7 +97,7 @@ function TopicForm() {
           {busy ? 'Writing 5 cards…' : 'Make a deck'}
         </button>
       </form>
-      {error ? <AiError error={error} onRetry={make} /> : null}
+      {job?.error ? <AiError error={job.error} onRetry={topic.trim() ? make : job.retry} /> : null}
     </section>
   );
 }
