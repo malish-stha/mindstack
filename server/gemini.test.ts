@@ -36,6 +36,7 @@ test('a deck request sends the pages, asks for JSON and opts out of storage', as
   expect(body).toMatchObject({
     model: 'gemini-helium',
     store: false,
+    generation_config: {thinking_level: 'low'},
     response_format: {type: 'text', mime_type: 'application/json'},
     input: [
       {type: 'text', text: 'Write'},

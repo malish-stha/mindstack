@@ -80,7 +80,8 @@ export function geminiModel(apiKey: string, baseUrl?: string): Model {
     },
   });
   // Google keeps interactions by default; `store: false` opts out.
-  const common = {model: TEXT_MODEL, system_instruction: RULES, store: false};
+  // This model thinks at `high` by default, which can take longer than the time limit above.
+  const common = {model: TEXT_MODEL, system_instruction: RULES, store: false, generation_config: {thinking_level: 'low'}};
 
   return {
     async writeDeck(prompt, jpegs = []) {

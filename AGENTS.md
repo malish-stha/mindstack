@@ -61,6 +61,7 @@ Don't show a control before it works. No dead buttons, no "coming soon".
 - Models: `gemini-helium` for text and `gemini-3.8-flash-lite-tts` for speech. Both are listed as current in the `gemini-api-dev` skill (checked December 2026). Both have a free tier, but Google only shows your exact daily limits inside AI Studio.
 - Speech needs `apiVersion: "v1beta"`. Google stores interactions by default, so always pass `store: false`.
 - Set retries and timeouts per request. This API ignores the client's `retryOptions` and would retry past Vercel's 60 second limit.
+- `gemini-helium` thinks at `high` unless told otherwise. Keep `thinking_level: 'low'`, or decks can run past the time limit.
 - Files under `api/`, `server/` and `shared/` import each other with a `.js` ending. Vercel runs them as native ES modules, which need it.
 - Treat model output as untrusted: validate it against the card schema before saving it.
 
